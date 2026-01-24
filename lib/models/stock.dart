@@ -1,6 +1,16 @@
 import "dart:convert";
 
-class Stock {}
+class Stock {
+  final String symbol;
+  final double lastClosePrice;
+  final double percentChange;
+
+  Stock({
+    required this.symbol,
+    required this.lastClosePrice,
+    required this.percentChange,
+  });
+}
 
 class MetaData {
   final String information;
@@ -19,11 +29,11 @@ class MetaData {
 
   factory MetaData.fromJson(Map<String, dynamic> json) {
     return MetaData(
-      information: json["1. Information"] as String,
-      symbol: json["2. Symbol"] as String,
-      lastRefreshed: DateTime.parse(json["3. Last Refreshed"] as String),
-      outputSize: json["4. Output Size"] as String,
-      timeZone: json["5. Time Zone"] as String,
+      information: json["1. Information"],
+      symbol: json["2. Symbol"],
+      lastRefreshed: DateTime.parse(json["3. Last Refreshed"]),
+      outputSize: json["4. Output Size"],
+      timeZone: json["5. Time Zone"],
     );
   }
 }
@@ -45,40 +55,47 @@ class DailyBar {
     required this.volume,
   });
 
-  factory DailyBar.fromAlphaVantage(String dateStr, Map<String, dynamic> day) {
-    double parseD(String key) => double.parse(day[key] as String);
-    int parseI(String key) => int.parse(day[key] as String);
-
+  factory DailyBar.fromAlphaVantage(
+      String dateStr, Map<String, dynamic> day) {
     return DailyBar(
       date: DateTime.parse(dateStr),
-      open: parseD('1. open'),
-      high: parseD('2. high'),
-      low: parseD('3. low'),
-      close: parseD('4. close'),
-      volume: parseI('5. volume'),
+      open: double.parse(day['1. open']),
+      high: double.parse(day['2. high']),
+      low: double.parse(day['3. low']),
+      close: double.parse(day['4. close']),
+      volume: int.parse(day['5. volume']),
     );
+  }
+
+  double get percentChange {
+    return ((close - open) / open) * 100;
   }
 }
 
 class AlphaVantageDailyResponse {
   final MetaData meta;
-  final List<DailyBar> bars; // sorted newest -> oldest
+  final List<DailyBar> bars; 
 
-  AlphaVantageDailyResponse({required this.meta, required this.bars});
+  AlphaVantageDailyResponse({
+    required this.meta,
+    required this.bars,
+  });
 
-  factory AlphaVantageDailyResponse.fromJson(Map<String, dynamic> json) {
-    final metaJson = (json['Meta Data'] as Map).cast<String, dynamic>();
+  factory AlphaVantageDailyResponse.fromJson(
+      Map<String, dynamic> json) {
+    final metaJson =
+        (json['Meta Data'] as Map).cast<String, dynamic>();
 
-    final seriesJson = (json['Time Series (Daily)'] as Map)
-        .cast<String, dynamic>();
+    final seriesJson =
+        (json['Time Series (Daily)'] as Map).cast<String, dynamic>();
 
-    final bars = seriesJson.entries.map((e) {
-      final dateStr = e.key; // "2025-12-19"
-      final day = (e.value as Map).cast<String, dynamic>();
-      return DailyBar.fromAlphaVantage(dateStr, day);
+    final bars = seriesJson.entries.map((entry) {
+      return DailyBar.fromAlphaVantage(
+        entry.key,
+        (entry.value as Map).cast<String, dynamic>(),
+      );
     }).toList();
 
-    // Sort newest -> oldest (string compare works for YYYY-MM-DD)
     bars.sort((a, b) => b.date.compareTo(a.date));
 
     return AlphaVantageDailyResponse(
@@ -87,19 +104,23 @@ class AlphaVantageDailyResponse {
     );
   }
 
-  static AlphaVantageDailyResponse fromRawJson(String raw) =>
-      AlphaVantageDailyResponse.fromJson(
-        jsonDecode(raw) as Map<String, dynamic>,
-      );
+  static AlphaVantageDailyResponse fromRawJson(String raw) {
+    return AlphaVantageDailyResponse.fromJson(
+      jsonDecode(raw),
+    );
+  }
 
-  static AlphaVantageDailyResponse fromEmpty() => AlphaVantageDailyResponse(
-    meta: MetaData(
-      information: '',
-      symbol: '',
-      lastRefreshed: DateTime.now(),
-      outputSize: '',
-      timeZone: '',
-    ),
-    bars: [],
-  );
+  Stock get latestStock {
+    if (bars.isEmpty) {
+      throw Exception("No daily bar data available");
+    }
+
+    final latestBar = bars.first;
+
+    return Stock(
+      symbol: meta.symbol,
+      lastClosePrice: latestBar.close,
+      percentChange: latestBar.percentChange,
+    );
+  }
 }
